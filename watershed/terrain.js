@@ -41,6 +41,25 @@ export const vehicles = [
   { id: 'V3', name: '机动三轮', tank: 170, width: 1, grade: 14 },
 ];
 
+// 青石坡窄段：道路 b（井口岔道 G0 — 青石坡 G1）宽仅 1 米，同一时刻只允许一辆车通过。
+// 满载车上山走 G0→G1（上行），返车下山走 G1→G0（下行），两端各设一个值勤卡口。
+export const sections = [
+  {
+    id: 'QS', name: '青石坡窄段', road: 'b',
+    lowerGate: 'G0', upperGate: 'G1',
+    minutes: 9, width: 1, grade: 14,
+    rule: 'single',
+    description: '宽 1 米、坡度 14% 的单行窄段，同一段时间只放行一辆车；占用以现场进入/驶出事实为准。',
+  },
+];
+
+export const gates = {
+  G0: { id: 'G0', name: '井口岔道卡口', post: '井边端（窄段下口）', at: 'G0', side: 'lower', section: 'QS',
+    duty: '判断上山满载车能否进入青石坡；并确认下山车在本口驶出。' },
+  G1: { id: 'G1', name: '青石坡卡口', post: '坡顶端（窄段上口）', at: 'G1', side: 'upper', section: 'QS',
+    duty: '判断下山返车能否进入青石坡；并确认上山水车在本口驶出。' },
+};
+
 export const points = Object.fromEntries(locations.map(row => [row.id, row]));
 export const fleet = Object.fromEntries(vehicles.map(row => [row.id, row]));
 export const areas = Object.fromEntries(plots.map(row => [row.id, row]));

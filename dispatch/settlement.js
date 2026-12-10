@@ -1,6 +1,7 @@
 import { fleet, points } from '../watershed/terrain.js';
 import { selected } from './input.js';
 import { phaseNames } from './quantities.js';
+import { findPassage, passageView } from './gate.js';
 
 function checkpoints(trip, events) {
   const expected = [
@@ -54,9 +55,34 @@ function findings(trip, day) {
   return result;
 }
 
+function clock(value) {
+  if (value === null || value === undefined) return '—';
+  return String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0');
+}
+
 export function settlement(day, id) {
   const trip = selected(day.trips, id, '趟次');
   const events = day.events.filter(row => row.trip === id);
+  const passages = ['out', 'back'].map(leg => findPassage(day, id, leg))
+    .filter(Boolean)
+    .map(p => passageView(day, p));
+  const gateFindings = [];
+  for (const p of passages) {
+    if (p.waitMinutes !== null && p.waitMinutes > 0) {
+      gateFindings.push({ kind: 'gate-wait',
+        text: (p.leg === 'out' ? '上山' : '下山') + '通过青石坡前在卡口等候 ' + p.waitMinutes
+          + ' 分钟（报到 ' + clock(p.arriveAt) + '，放行 ' + clock(p.permitAt) + '）。' });
+    }
+    if (p.phase === 'bypassed' && p.detour) {
+      gateFindings.push({ kind: 'gate-detour',
+        text: (p.leg === 'out' ? '上山' : '下山') + '按现场判断改走合规道路：' + p.detour.names.join(' → ')
+          + '，比原窄段路线多 ' + p.detour.extra + ' 分钟。' });
+    }
+    if (p.phase === 'inside') {
+      gateFindings.push({ kind: 'gate-open', text: '青石坡' + (p.leg === 'out' ? '上山' : '下山')
+        + '通行已进入窄段，但尚未登记另一端确认驶出。' });
+    }
+  }
   return {
     id,
     revision: day.revision,
@@ -65,8 +91,9 @@ export function settlement(day, id) {
     plot: points[trip.plot].name,
     route: trip.route.names,
     checkpoints: checkpoints(trip, events),
+    passages,
     amounts: measures(trip),
-    findings: findings(trip, day),
+    findings: [...findings(trip, day), ...gateFindings],
     cancelled: events.find(row => row.action === 'cancel') ?? null,
   };
 }

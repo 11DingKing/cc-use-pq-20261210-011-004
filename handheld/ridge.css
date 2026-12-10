@@ -41,3 +41,20 @@ canvas { display: block; width: 100%; height: auto; border: 1px solid #cbd3bd; }
 details { padding: .35rem 0; }
 summary { color: #355b43; cursor: pointer; font-weight: 620; }
 table { margin-top: .45rem; }
+.gate-board { max-width: 760px; margin: 0 auto; }
+.lane-banner { margin: .85rem 0; padding: .8rem 1rem; border-radius: .55rem; border: 1px solid #cbd3bd; background: #e5eadb; }
+.lane-banner.free { background: #e1eee3; border-color: #4f8361; }
+.lane-banner.held { background: #fff2d9; border-color: #955e1f; color: #683b16; }
+.lane-banner p { margin: .35rem 0 0; }
+.gate-list { display: grid; gap: .7rem; }
+.gate-card { margin: 0; }
+.gate-card-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.gate-card h3 { font-size: 1.05rem; margin: 0; }
+.gate-badge { font-size: .85rem; font-weight: 700; padding: .15rem .6rem; border-radius: 999px; background: #e5eadb; color: #355b43; white-space: nowrap; }
+.gate-badge.warn { background: #f6dfc2; color: #8a4a17; }
+.gate-badge.ok { background: #d7ead9; color: #24563d; }
+.gate-reason { background: #fff2d9; border-left: .23rem solid #955e1f; color: #683b16; padding: .55rem .7rem; border-radius: .3rem; }
+.gate-actions { margin-bottom: 0; }
+.gate-btn.primary { background: #24563d; }
+.gate-btn.ghost { background: #f1efe5; color: #5a3d1c; border-color: #955e1f; }
+@media (max-width: 390px) { .gate-card .inline { grid-template-columns: repeat(2, minmax(0,1fr)); } .lane-banner { padding: .7rem; } }

@@ -2,6 +2,7 @@ import { areas, fleet, plots, points, station, vehicles } from '../watershed/ter
 import { itinerary } from '../watershed/pathfinder.js';
 import { ensure, integer, selected } from './input.js';
 import { continuing, shortfall, totals } from './quantities.js';
+import { sectionQuote } from './gate.js';
 
 function timeRange(day, vehicle, from, travel) {
   const prior = Object.values(day.trips).filter(trip =>
@@ -35,10 +36,11 @@ export function quote(day, options, accounting = totals(day)) {
   if (capacity < common.minimum) return { ...common, reason: 'water', route };
   const range = timeRange(day, vehicle, from, route);
   if (range.reason) return { ...common, ...range, route };
+  const section = sectionQuote(day, route, range.at, range.load);
   if (range.at + range.load + route.out.minutes > plot.before || range.end > station.close) {
-    return { ...common, ...range, reason: 'late', route };
+    return { ...common, ...range, route, section, reason: 'late' };
   }
-  return { ...common, ...range, route, reason: null };
+  return { ...common, ...range, route, section, reason: null };
 }
 
 export function allocation(day, from = day.now) {

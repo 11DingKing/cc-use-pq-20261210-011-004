@@ -1,6 +1,7 @@
 import { fleet, locations, plots, points, roads, station, vehicles } from '../watershed/terrain.js';
 import { integer, selected } from './input.js';
 import { continuing, phaseNames, shortfall, totals } from './quantities.js';
+import { vehicleGateStatus, tripGateBadge, gateSnapshot as gateBoard, sectionSnapshot } from './gate.js';
 
 function dispatchView(trip) {
   return {
@@ -36,6 +37,7 @@ export function vehicleSnapshot(day, id) {
   return {
     revision: day.revision, minute: day.now, id, vehicle: vehicle.name,
     pending: queue.length, expired: expired.length, title: station.title,
+    gate: trip ? vehicleGateStatus(day, trip) : null,
     trip: trip ? { ...dispatchView(trip), route: trip.route.names, actions: actions(trip, day.now) } : null,
   };
 }
@@ -50,17 +52,28 @@ export function deskSnapshot(day) {
     },
     vehicles: vehicles.map(row => ({ id: row.id, name: row.name, tank: row.tank })),
     plots: plots.map(row => ({ ...row, name: points[row.id].name, ...shortfall(row, summary) })),
-    trips: Object.values(day.trips).map(dispatchView).reverse(),
+    section: sectionSnapshot(day),
+    trips: Object.values(day.trips).map(trip => ({ ...dispatchView(trip), gate: tripGateBadge(day, trip) })).reverse(),
   };
 }
 
 export function mapSnapshot(day, id) {
   const trip = id ? selected(day.trips, id, '任务') : null;
+  const section = sectionSnapshot(day);
   return {
     revision: day.revision, locations, roads,
+    section: section.section, lane: section.lane, passages: section.passages,
     trip: trip && { ...dispatchView(trip), out: trip.route.out, back: trip.route.back },
     plotWater: totals(day).byPlot,
   };
+}
+
+export function gateSnapshotView(day, gate) {
+  return gateBoard(day, gate);
+}
+
+export function sectionSnapshotView(day) {
+  return sectionSnapshot(day);
 }
 
 export function historyPage(day, options) {

@@ -9,6 +9,8 @@ const routes = {
 };
 const path = location.pathname;
 const sub = /^\/mobile\/([A-Z][0-9])$/.exec(path);
+const gate = /^\/(?:gate|duty|checkpoint)\/([A-Z][0-9])$/.exec(path);
+const sectionBoard = path === '/qingshipo' || /^\/(?:gate|duty|checkpoint)$/.test(path);
 const main = document.querySelector('main');
 const mast = document.querySelector('#masthead');
 const scope = new AbortController();
@@ -16,10 +18,18 @@ window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
 });
 window.addEventListener('pagehide', () => scope.abort(), { once: true });
-mast.replaceChildren(h('strong', {}, '山地补水'), !sub && h('nav', { 'aria-label': '调度导航' },
-  anchor('/', '井边调度'), anchor('/map', '路况图'), anchor('/history', '班次证据')));
+const mastChildren = [h('strong', {}, '山地补水')];
+if (!sub) {
+  mastChildren.push(h('nav', { 'aria-label': '调度导航' },
+    anchor('/', '井边调度'), anchor('/map', '路况图'), anchor('/qingshipo', '青石坡值勤'), anchor('/history', '班次证据')));
+}
+mast.replaceChildren(...mastChildren);
 async function openPage() {
   if (sub) return mobile(main, sub[1], scope.signal);
+  if (gate || sectionBoard) {
+    const module = await import('./gate-view.js');
+    return module.show(main, scope.signal, gate ? gate[1] : null);
+  }
   if (Object.hasOwn(routes, path)) {
     const module = await routes[path]();
     await module.show(main, scope.signal);

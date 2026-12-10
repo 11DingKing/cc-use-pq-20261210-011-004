@@ -18,6 +18,33 @@ function actionForm(snapshot, step, submitAction) {
   return form;
 }
 
+function gateCard(snapshot, submitAction) {
+  const gate = snapshot.gate;
+  if (!gate || gate.usesSection === false) return null;
+  const advice = gate.advice ?? {};
+  const blocked = gate.phase === 'waiting' && advice.choice === 'wait';
+  const tone = gate.phase === 'inside' || blocked || gate.phase === 'planned-blocked';
+  const children = [
+    h('h2', {}, '青石坡单车道 · ' + gate.phaseName),
+    h('p', { class: 'phase' }, gate.dirLabel + ' · 计划 ' + time(gate.planStart) + '–' + time(gate.planEnd)),
+    h('p', { class: tone ? 'error' : 'feedback', role: 'status' }, advice.text || ''),
+  ];
+  if (advice.detour) {
+    children.push(h('p', { class: 'minor' }, '合规道路备选：' + advice.detour.names.join(' → ')
+      + '（' + advice.detour.minutes + ' 分钟，比原路线多 ' + advice.detour.extra + ' 分钟）。'));
+  }
+  if (gate.canArrive) {
+    const arrive = button('到达卡口，请求放行');
+    arrive.addEventListener('click', () => submitAction({
+      action: 'gate.arrive', revision: snapshot.revision, id: snapshot.trip.id, leg: gate.leg,
+      at: snapshot.minute, note: '司机到达青石坡' + (gate.leg === 'out' ? '下口' : '上口') + '卡口报到',
+    }));
+    children.push(h('div', { class: 'actions' }, arrive,
+      h('span', { class: 'minor' }, '也可由卡口值勤代为登记。')));
+  }
+  return box(...children);
+}
+
 function tripCard(snapshot, submitAction) {
   const trip = snapshot.trip;
   if (!trip) return box(h('h2', {}, '暂无待办'), h('p', {}, '井边完成预约后会在此显示。'));
@@ -44,12 +71,22 @@ export async function mobile(main, vehicle, signal) {
   let pending;
   let busy = false;
 
+  function connectionText() {
+    const offline = !navigator.onLine;
+    if (snapshot) {
+      return '井边记录至 ' + time(snapshot.minute) + ' · 本车预约 ' + snapshot.pending + ' 趟'
+        + (snapshot.expired ? ' · 过期 ' + snapshot.expired + ' 趟' : '')
+        + (offline ? ' · 网络断开，显示最近核对状态' : '');
+    }
+    return offline ? '网络已断开，恢复后自动核对当前状态。' : '';
+  }
+
   function paint() {
     heading.textContent = snapshot?.vehicle ?? '车辆任务';
-    work.replaceChildren(snapshot ? tripCard(snapshot, submitAction) : null);
+    const cards = [tripCard(snapshot, submitAction), gateCard(snapshot, submitAction)].filter(Boolean);
+    work.replaceChildren(...cards);
     region.dataset.revision = String(snapshot?.revision ?? '');
-    connection.textContent = snapshot
-      ? '井边记录至 ' + time(snapshot.minute) + ' · 本车预约 ' + snapshot.pending + ' 趟' + (snapshot.expired ? ' · 过期 ' + snapshot.expired + ' 趟' : '') : '';
+    connection.textContent = connectionText();
   }
 
   async function refresh(force = false) {
@@ -63,6 +100,36 @@ export async function mobile(main, vehicle, signal) {
       paint();
     }
   }
+
+  // 仅在首屏读取失败时启用的兜底：恢复后每 2 秒重试，成功一次即停止，不做常驻轮询。
+  let watcher = null;
+  function startReconnectWatch() {
+    if (watcher) return;
+    watcher = setInterval(async () => {
+      if (signal.aborted) return clearInterval(watcher);
+      if (navigator.onLine === false || document.hidden || busy || pending) return;
+      try { await refresh(true); clearInterval(watcher); watcher = null; } catch { /* 下一拍再试 */ }
+    }, 2000);
+    signal.addEventListener('abort', () => { if (watcher) clearInterval(watcher); }, { once: true });
+  }
+  window.addEventListener('online', async () => {
+    if (signal.aborted) return;
+    connection.textContent = connectionText();
+    // 有未决办理时保留同一办理号的“重试刚才办理”入口，只静默核对最新账面，不覆盖提示区。
+    if (pending) {
+      try { await refresh(true); } catch { /* 网络仍不稳，重试按钮保留 */ }
+      return;
+    }
+    messages.replaceChildren(status('网络已恢复，正在核对此刻的等待或放行状态…'));
+    try {
+      await refresh(true);
+      messages.replaceChildren(status('已恢复连接，当前状态为井边最新事实。'));
+    } catch {
+      messages.replaceChildren(status('网络已恢复但核对失败，将继续自动重试。', true));
+      startReconnectWatch();
+    }
+  });
+  window.addEventListener('offline', () => { connection.textContent = connectionText(); });
 
   function retryControl() {
     const resend = button('重试刚才办理');
@@ -129,5 +196,6 @@ export async function mobile(main, vehicle, signal) {
   try { await refresh(); }
   catch (err) {
     if (!signal.aborted) messages.replaceChildren(status(err.message, true));
+    startReconnectWatch();
   }
 }

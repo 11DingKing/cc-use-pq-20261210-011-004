@@ -7,6 +7,14 @@ export const phaseNames = {
 };
 export const actionNames = {
   reserve: '预约补水', cancel: '撤回预约', draw: '井口取水', deliver: '地块实送', settle: '车辆回井',
+  'gate.arrive': '卡口报到', 'gate.release': '值勤放行', 'gate.enter': '进入窄段',
+  'gate.exit': '确认驶出', 'gate.divert': '改走合规道路',
+  'passage.arrive': '卡口报到', 'passage.release': '值勤放行', 'passage.enter': '进入窄段',
+  'passage.exit': '确认驶出', 'passage.divert': '改走合规道路',
+  'gate-arrive': '卡口报到', 'gate-release': '值勤放行', 'gate-enter': '进入窄段',
+  'gate-exit': '确认驶出', 'gate-divert': '改走合规道路',
+  arrive: '卡口报到', release: '值勤放行', enter: '进入窄段',
+  exit: '确认驶出', divert: '改走合规道路',
 };
 
 export function totals(day) {

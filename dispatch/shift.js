@@ -2,9 +2,10 @@ import { areas, fleet, points, station } from '../watershed/terrain.js';
 import { authorizeReservation } from './candidates.js';
 import { actionNames, continuing, verifyAmounts } from './quantities.js';
 import { ensure, integer, note, revision } from './input.js';
+import { gateHandlers, ACTION_ALIASES, planPassages, cancelPassages, ensureDayShape } from './gate.js';
 
 export function freshDay() {
-  return { revision: 0, now: 0, stock: station.water, next: 1, trips: {}, events: [] };
+  return { revision: 0, now: 0, stock: station.water, next: 1, trips: {}, events: [], passages: {} };
 }
 
 function runState(trip, needed) {
@@ -25,12 +26,14 @@ const commands = {
       cargo: 0, actual: 0, returned: 0, loss: 0,
     };
     day.trips[id] = trip;
+    planPassages(day, trip);
     return { trip, amount: trip.liters };
   },
   cancel(day, raw, trip) {
     runState(trip, 'reserved');
     atTime(day, raw);
     trip.status = 'cancelled';
+    cancelPassages(day, trip.id);
     return { trip, amount: trip.liters };
   },
   draw(day, raw, trip) {
@@ -73,23 +76,28 @@ const commands = {
     day.stock += back;
     return { trip, amount: back };
   },
+  ...Object.fromEntries(Object.entries(gateHandlers)),
+  ...Object.fromEntries(Object.entries(ACTION_ALIASES).map(([alias, canonical]) =>
+    [alias, (day, raw, trip) => gateHandlers[canonical](day, raw, trip)])),
 };
 
 export function record(input, raw) {
   revision(raw.revision, input.revision);
+  const action = ACTION_ALIASES[raw.action] ?? raw.action;
   ensure(Object.hasOwn(commands, raw.action), 'action', '不支持这项办理', 404);
   const reason = note(raw.note);
   const trip = raw.action === 'reserve' ? undefined : Object.hasOwn(input.trips, raw.id) && input.trips[raw.id];
   ensure(raw.action === 'reserve' || trip, 'trip', '找不到该趟补水任务', 404);
 
-  const day = structuredClone(input);
+  const day = ensureDayShape(structuredClone(input));
   const { trip: changed, amount } = commands[raw.action](day, raw, trip ? day.trips[trip.id] : undefined);
   day.revision++;
   day.now = raw.action === 'reserve' ? day.now : raw.at;
   changed.at = day.now;
   const report = verifyAmounts(day);
   const entry = {
-    seq: day.revision, trip: changed.id, action: raw.action, label: actionNames[raw.action], at: day.now,
+    seq: day.revision, trip: changed.id, action: raw.action, canonicalAction: action,
+    label: actionNames[raw.action] ?? actionNames[action] ?? raw.action, at: day.now,
     plot: points[changed.plot].name, vehicle: fleet[changed.vehicle].name,
     amount, status: changed.status, note: reason, available: report.usable,
     inTransit: report.onTruck, accounted: report.ledgerWater,

@@ -3,17 +3,33 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { ensure, Refusal } from './input.js';
 import { register } from './register.js';
 
 const assets = /^\/static\/[a-zA-Z0-9_-]+\.js$/;
-const entry = /^\/(?:mobile\/[A-Z][0-9]|map|history|settlement)?$/;
+const entry = /^\/(?:mobile\/[A-Z][0-9]|gate(?:\/[A-Z][0-9])?|duty(?:\/[A-Z][0-9])?|checkpoint(?:\/[A-Z][0-9])?|qingshipo|map|history|settlement)?$/;
 
 function reply(res, status, content, headers = {}) {
   const type = headers['Content-Type'] ?? 'application/json; charset=utf-8';
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff', ...headers });
   res.end(type.startsWith('application/json') ? JSON.stringify(content) : content);
+}
+
+function encodeAsset(raw, acceptEncoding) {
+  if (/\bbr\b/.test(acceptEncoding ?? '')) return { body: brotliCompressSync(raw), encoding: 'br' };
+  if (/\bgzip\b/.test(acceptEncoding ?? '')) return { body: gzipSync(raw), encoding: 'gzip' };
+  return { body: raw, encoding: null };
+}
+
+async function serveAsset(res, file, type, req, immutable) {
+  const raw = await readFile(file);
+  const { body, encoding } = encodeAsset(raw, req.headers['accept-encoding']);
+  const headers = { 'Content-Type': type, 'Content-Length': body.length,
+    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  if (encoding) headers['Content-Encoding'] = encoding;
+  return reply(res, 200, body, headers);
 }
 
 async function payload(req) {
@@ -53,6 +69,20 @@ function query(store, req, res, path, params) {
     }
     return reply(res, 200, round, { ETag: tag, 'Cache-Control': 'no-cache' });
   }
+  if (/^\/api\/(?:gate|duty|checkpoint)$/.test(path)) {
+    const gateId = params.get('gate') ?? 'G0';
+    const board = store.gate(gateId);
+    const tag = '"gate-' + gateId + '-' + board.revision + '"';
+    if (req.headers['if-none-match'] === tag) {
+      res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
+    return reply(res, 200, board, { ETag: tag, 'Cache-Control': 'no-cache' });
+  }
+  if (path === '/api/section' || path === '/api/qingshipo' || path === '/api/gates') {
+    return reply(res, 200, store.section());
+  }
   if (path === '/api/desk') return reply(res, 200, store.desk());
   if (path === '/api/options') return reply(res, 200, store.allocation(opt(params, 'from')));
   const trip = params.get('trip');
@@ -78,11 +108,12 @@ async function route(store, dist, req, res) {
   }
   ensure(req.method === 'GET', 'method', '该入口不接受此操作', 405);
   if (pathname.startsWith('/api/')) return query(store, req, res, pathname, searchParams);
-  if (assets.test(pathname)) return reply(res, 200, await readFile(join(dist, pathname)), {
-    'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=31536000, immutable',
-  });
-  if (pathname === '/ridge.css') return reply(res, 200, await readFile(join(dist, 'ridge.css')),
-    { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'no-cache' });
+  if (assets.test(pathname)) {
+    return serveAsset(res, join(dist, pathname), 'text/javascript; charset=utf-8', req, true);
+  }
+  if (pathname === '/ridge.css') {
+    return serveAsset(res, join(dist, 'ridge.css'), 'text/css; charset=utf-8', req, false);
+  }
   ensure(entry.test(pathname), 'page', '找不到该页面', 404);
   return reply(res, 200, await readFile(join(dist, 'index.html')), { 'Content-Type': 'text/html; charset=utf-8' });
 }
